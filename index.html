@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tank Turn Tactics</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>
+:root{--bg:#0d120d;--p:#162016;--l:#2b3a2b;--t:#d8e2c8;--a:#9bbf3f;--r:#d0533f;--m:#8a9a7a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--t);font:15px system-ui,sans-serif;max-width:640px;margin:auto;padding:8px}
+h1,h2{color:var(--a);letter-spacing:2px;text-align:center}
+.hid,.scr{display:none}.scr.on{display:block}
+.card{background:var(--p);border:1px solid var(--l);border-radius:8px;padding:10px;margin:8px 0}
+button{background:var(--l);color:var(--t);border:1px solid var(--a);border-radius:6px;padding:9px 12px;margin:3px;font-size:14px}
+button.on{background:var(--a);color:#000}button:disabled{opacity:.35}
+input,select{width:100%;padding:10px;margin:4px 0;background:#0a0f0a;color:var(--t);border:1px solid var(--l);border-radius:6px;font-size:15px}
+.top{display:flex;justify-content:space-between;align-items:center}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;margin-top:6px}
+.g3 b{font-size:22px;color:var(--a)}
+#board{display:grid;gap:1px;background:var(--l);border:2px solid var(--l);aspect-ratio:1}
+.c{background:#111a11;display:flex;align-items:center;justify-content:center;font-size:min(3.6vw,18px);overflow:hidden}
+.c.rg{background:#1f3320}.c.me{outline:2px solid var(--a);outline-offset:-2px}
+.c.ok{background:#4a6a1f;animation:p 1s infinite}
+@keyframes p{50%{opacity:.6}}
+.r{color:var(--r)}small,.m{color:var(--m)}
+ul{padding-left:16px;margin:6px 0;max-height:220px;overflow:auto}
+#flags button{font-size:22px;padding:6px 8px}
+label{display:block;font-size:13px;color:var(--m)}
+code{background:#000;padding:2px 5px;border-radius:4px;user-select:all}
+#toast{position:fixed;left:8px;right:8px;bottom:10px;background:#000;border:1px solid var(--r);padding:10px;border-radius:8px;display:none;z-index:9}
+#toast.ok{border-color:var(--a)}
+</style></head><body>
+
+<section id="login" class="scr"><h1>TANK TURN TACTICS</h1>
+<div class="card"><p>Introduce tu código de acceso</p>
+<input id="code" placeholder="CÓDIGO" autocapitalize="characters" autocomplete="off">
+<button onclick="login()">Entrar</button></div></section>
+
+<section id="profile" class="scr"><h2>TU PERFIL</h2>
+<div class="card"><label>Nombre (2-20 caracteres)</label><input id="pname" maxlength="20">
+<label>Elige tu bandera (las tachadas ya están cogidas)</label><div id="flags"></div>
+<button onclick="saveProfile()">Confirmar</button>
+<p class="m">Después solo la administración podrá cambiarlos.</p></div></section>
+
+<section id="game" class="scr">
+<div class="top"><b id="who"></b><span><button onclick="setView('game')">Mapa</button><button id="admb" class="hid" onclick="setView('admin')">Admin</button><button onclick="logout()">Salir</button></span></div>
+<div id="gv">
+<div id="stat" class="card"></div>
+<div id="board"></div>
+<div id="menu" class="card"></div>
+<div id="pane" class="card hid"></div>
+<div class="card"><b>Registro público</b><ul id="log"></ul></div>
+</div>
+<div id="av" class="hid"></div>
+</section>
+<div id="toast"></div>
+
+<script>
+const sb=supabase.createClient('https://tnttkphykodfrhajrqjy.supabase.co','sb_publishable_FeiDCBJjfbkOyOGqiYGmpA_7vXalImA');
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const tm=d=>new Date(d).toLocaleString('es',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const FLAGS='🇪🇸 🇫🇷 🇩🇪 🇮🇹 🇵🇹 🇬🇧 🇺🇸 🇲🇽 🇦🇷 🇧🇷 🇨🇴 🇨🇱 🇵🇪 🇻🇪 🇺🇾 🇨🇺 🇯🇵 🇨🇳 🇰🇷 🇷🇺 🇺🇦 🇵🇱 🇳🇱 🇧🇪 🇨🇭 🇦🇹 🇸🇪 🇳🇴 🇫🇮 🇩🇰 🇬🇷 🇹🇷 🇪🇬 🇲🇦 🇿🇦 🇳🇬 🇮🇳 🇦🇺 🇨🇦 🇮🇪 🇨🇿 🇭🇺 🇷🇴 🇧🇬 🇭🇷 🇷🇸 🇮🇱 🇸🇦 🇮🇷 🇵🇾 🇧🇴 🇪🇨 🇩🇴 🇨🇷'.split(' ');
+let S=null,PM={},mode=null,PEND=null,T0=0,pf=null,sub=false,A=null;
+
+function toast(m,ok){const t=$('toast');t.textContent=m;t.className=ok?'ok':'';t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',3500)}
+async function rpc(fn,a){const{data,error}=await sb.rpc(fn,a||{});if(error)throw new Error(error.message);return data}
+function show(id){document.querySelectorAll('.scr').forEach(s=>s.classList.remove('on'));$(id).classList.add('on')}
+
+async function init(){
+  const{data:{session}}=await sb.auth.getSession();
+  if(session){try{await load();return}catch(e){}}
+  show('login')
+}
+async function login(){
+  const code=$('code').value.trim();if(!code)return;
+  try{
+    const{data:{session}}=await sb.auth.getSession();
+    if(!session){const{error}=await sb.auth.signInAnonymously();if(error)throw error}
+    await rpc('claim_code',{p_code:code});
+    await load()
+  }catch(e){toast(e.message)}
+}
+async function logout(){await sb.auth.signOut();location.reload()}
+async function load(){
+  S=await rpc('get_state');T0=Date.now();
+  if(!S.me.name){renderProfile();show('profile');return}
+  show('game');render();loadEvents();
+  if(!sub){sub=true;
+    sb.channel('ev').on('postgres_changes',{event:'INSERT',schema:'public',table:'events'},()=>refresh()).subscribe();
+    setInterval(refresh,10000);setInterval(tick,1000)}
+}
+async function refresh(){try{S=await rpc('get_state');T0=Date.now();if(S.me.name){render();loadEvents();if(!$('av').classList.contains('hid'))renderAdmin()}}catch(e){}}
+
+function renderProfile(){
+  const taken=S.players.map(p=>p.flag);pf=null;
+  $('flags').innerHTML=FLAGS.map(f=>`<button data-f="${f}" ${taken.includes(f)?'disabled style="text-decoration:line-through"':''} onclick="pickF(this)">${f}</button>`).join('')
+}
+function pickF(b){pf=b.dataset.f;document.querySelectorAll('#flags button').forEach(x=>x.classList.toggle('on',x===b))}
+async function saveProfile(){
+  try{await rpc('set_profile',{p_name:$('pname').value,p_flag:pf||''});await load()}catch(e){toast(e.message)}
+}
+
+function reason(){
+  const g=S.game;
+  if(g.status==='setup')return'La partida aún no ha empezado.';
+  if(g.status==='finished')return'Partida finalizada.';
+  if(!S.me.alive)return'Estás eliminado.';
+  if(g.day<2)return'Día 1: fase de observación. Nadie puede actuar hoy.';
+  if(!g.window_open)return'Fuera del horario de actividad.';
+  return''
+}
+const fmt=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/3600)+':'+String(Math.floor(s%3600/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+function tick(){
+  if(!S||!$('cd'))return;
+  const g=S.game,t=g.window_open?g.seconds_to_close:g.seconds_to_open;
+  if(t==null){$('cd').textContent='—';return}
+  const r=t-(Date.now()-T0)/1000;$('cd').textContent=fmt(r);
+  if(r<=-1&&Date.now()-T0>5000)refresh()
+}
+function render(){
+  const g=S.game,m=S.me;
+  $('who').innerHTML=esc(m.flag)+' '+esc(m.name);
+  $('admb').classList.toggle('hid',!m.is_admin);
+  const st=g.status==='setup'?'Sin comenzar':g.status==='finished'?'FINALIZADA':g.window_open?'<span style="color:var(--a)">VENTANA ABIERTA</span>':g.day<2?'Observación':'Fuera de horario';
+  const lab=g.status!=='active'?'':g.window_open?'Cierra en':'Próxima ventana en';
+  $('stat').innerHTML=`<div><b>Día ${g.day>0?Math.min(g.day,g.total_days):'-'}/${g.total_days}</b> · ${st}</div>
+  <div class="m">${lab} <b id="cd"></b> · ${g.window_start} (${g.window_minutes} min, ${esc(g.timezone)})</div>
+  <div class="g3"><div>PUNTOS DE ACCIÓN<br><b>${m.ap}</b></div><div>VIDA<br><b>${m.hp}</b></div><div>RANGO<br><b>${m.range}</b></div></div>
+  ${m.alive?'':'<p class="r">Has sido eliminado.</p>'}`;
+  renderBoard();menu();tick()
+}
+const inR=(x,y)=>S.me.alive&&S.me.x!=null&&Math.abs(x-S.me.x)+Math.abs(y-S.me.y)<=S.me.range;
+function renderBoard(){
+  const n=S.game.board_size,m=S.me;PM={};
+  S.players.forEach(p=>{if(p.alive&&p.x!=null)PM[p.x+','+p.y]=p});
+  let h='';
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+    const p=PM[x+','+y],ir=inR(x,y);let c='c';
+    if(ir)c+=' rg';if(p&&p.id===m.id)c+=' me';
+    if(ir&&mode==='move'&&!p)c+=' ok';
+    if(ir&&mode==='attack'&&p&&p.id!==m.id)c+=' ok';
+    h+=`<div class="${c}" data-x="${x}" data-y="${y}">${p?esc(p.flag):''}</div>`}
+  const b=$('board');b.style.gridTemplateColumns=`repeat(${n},1fr)`;b.innerHTML=h
+}
+$('board').onclick=e=>{const c=e.target.closest('.c');if(c)cell(+c.dataset.x,+c.dataset.y)};
+function cell(x,y){
+  const p=PM[x+','+y],g=S.game;
+  if(mode==='move'&&!p&&inR(x,y))return ask({fn:'do_move',a:{p_x:x,p_y:y},txt:`Mover a la casilla (${x+1},${y+1})`,cost:g.cost_move});
+  if(mode==='attack'&&p&&p.id!==S.me.id&&inR(x,y))return ask({fn:'do_attack',a:{p_target:p.id},txt:'Atacar a '+p.flag+' '+p.name,cost:g.cost_attack});
+  if(p)toast(p.flag+' '+p.name)
+}
+function menu(){
+  const r=reason(),d=r?'disabled':'';
+  const B=(k,l)=>`<button ${d} class="${mode===k?'on':''}" onclick="setMode('${k}')">${l}</button>`;
+  $('menu').innerHTML=B('attack','⚔ Atacar')+B('move','➤ Moverse')+B('expand','⬡ Expandir')+B('transfer','⇄ Transferir')+(r?`<p class="r">${r}</p>`:'')
+}
+function setMode(k){
+  mode=mode===k&&(k==='move'||k==='attack')?null:k;PEND=null;
+  const g=S.game,p=$('pane');
+  if(mode==='expand'){ask({fn:'do_expand',a:{},txt:'Expandir tu rango +'+g.expand_step,cost:g.cost_expand});mode=null}
+  else if(mode==='transfer'){
+    const o=S.players.filter(x=>x.alive&&x.id!==S.me.id).map(x=>`<option value="${x.id}">${esc(x.flag)} ${esc(x.name)}</option>`).join('');
+    p.innerHTML=`<b>Transferir puntos</b><select id="tt">${o}</select><input id="ta" type="number" min="1" value="1"><button onclick="askT()">Continuar</button>`;p.classList.remove('hid')}
+  else if(mode){p.innerHTML=`<b>${mode==='move'?'Mover':'Atacar'}</b>: toca una casilla resaltada del mapa. Coste: ${mode==='move'?g.cost_move:g.cost_attack} PA.`;p.classList.remove('hid')}
+  else p.classList.add('hid');
+  renderBoard();menu()
+}
+function askT(){
+  const t=$('tt'),n=parseInt($('ta').value);if(!t.value||!(n>0))return toast('Datos no válidos');
+  ask({fn:'do_transfer',a:{p_target:t.value,p_amount:n},txt:`Transferir ${n} PA a ${t.options[t.selectedIndex].text}`,cost:n+S.game.cost_transfer})
+}
+function ask(o){
+  PEND=o;const p=$('pane');
+  p.innerHTML=`${esc(o.txt)}<br>Coste: <b>${o.cost}</b> PA ${S.me.ap<o.cost?'<span class="r">(no tienes suficientes)</span>':''}<br><button ${S.me.ap<o.cost?'disabled':''} onclick="doIt()">Confirmar</button><button onclick="cancel()">Cancelar</button>`;
+  p.classList.remove('hid')
+}
+function cancel(){PEND=null;mode=null;$('pane').classList.add('hid');renderBoard();menu()}
+async function doIt(){
+  const o=PEND;if(!o)return;
+  try{await rpc(o.fn,o.a);toast('Hecho',1)}catch(e){toast(e.message)}
+  PEND=null;
+  if(mode==='move'||mode==='attack')setMode(mode),setMode(mode);else{mode=null;$('pane').classList.add('hid')}
+  await refresh()
+}
+async function loadEvents(){
+  const{data}=await sb.from('events').select('created_at,message').not('message','is',null).order('id',{ascending:false}).limit(40);
+  $('log').innerHTML=(data||[]).map(e=>`<li><small>${tm(e.created_at)}</small> ${esc(e.message)}</li>`).join('')||'<li class="m">Sin acontecimientos</li>'
+}
+
+/* ================= ADMIN ================= */
+function setView(v){
+  $('gv').classList.toggle('hid',v!=='game');$('av').classList.toggle('hid',v!=='admin');
+  if(v==='admin')renderAdmin()
+}
+async function adm(fn,a){try{await rpc(fn,a);toast('Hecho',1);await renderAdmin();refresh()}catch(e){toast(e.message)}}
+async function renderAdmin(){
+  try{A=await rpc('admin_get_all')}catch(e){return toast(e.message)}
+  const c=A.config;
+  const F=[['window_start','Hora de apertura (HH:MM)'],['window_minutes','Duración de la ventana (min)'],['timezone','Zona horaria'],['total_days','Días totales'],['board_size','Tamaño del tablero'],['max_players','Máx. jugadores'],['initial_hp','Vida inicial'],['initial_ap','PA iniciales'],['daily_ap','PA diarios'],['initial_range','Radio inicial'],['expand_step','Radio ganado al expandir'],['cost_move','Coste mover'],['cost_attack','Coste atacar'],['cost_expand','Coste expandir'],['cost_transfer','Coste transferir']];
+  let h=`<div class="card"><b>Partida</b><br>Estado: <b>${c.status}</b> · Día ${A.day} · Ventana ${A.window_open?'ABIERTA':'cerrada'}<br>
+  <button onclick="startG()">Iniciar</button><button onclick="finG()">Finalizar</button><button onclick="resG()">Reiniciar</button><button onclick="renderAdmin()">↻</button></div>
+  <div class="card"><b>Nuevo código de jugador</b><input id="nn" placeholder="Nombre (opcional)"><button onclick="newCode()">Generar código</button></div>
+  <div class="card"><b>Configuración</b>${F.map(([k,l])=>`<label>${l}<input data-k="${k}" value="${esc(k==='window_start'?String(c[k]).slice(0,5):c[k])}"></label>`).join('')}<button onclick="saveC()">Guardar cambios</button></div>
+  <b>Jugadores</b>`;
+  A.players.forEach(p=>{
+    const id=p.id;
+    h+=`<div class="card"><b>${esc(p.flag)} ${esc(p.name||'(sin perfil)')}</b>${p.is_admin?' · admin':''}<br>Código: <code>${esc(p.code)}</code><br>
+    Vida ${p.hp} · PA ${p.ap} · Pos ${p.x==null?'-':(p.x+1)+','+(p.y+1)} · Radio ${p.range_radius}<br>${p.alive?'Vivo':'<span class="r">Eliminado</span>'} · ${p.active?'Activo':'Desactivado'}<br>
+    <button onclick="setP('${id}','p_ap','Nuevos PA',${p.ap})">PA</button><button onclick="setP('${id}','p_hp','Nueva vida',${p.hp})">Vida</button><button onclick="setPos('${id}',${p.x},${p.y})">Pos</button><button onclick="setP('${id}','p_range','Nuevo radio',${p.range_radius})">Rango</button>
+    <button onclick="toggleAlive('${id}',${p.alive})">${p.alive?'Eliminar':'Revivir'}</button><button onclick="editP('${id}')">Nombre/Bandera</button><button onclick="adm('admin_update_player',{p_id:'${id}',p_active:${!p.active}})">${p.active?'Desactivar':'Activar'}</button>${p.is_admin?'':`<button onclick="delP('${id}')">Borrar</button>`}</div>`});
+  h+=`<div class="card"><b>Ataques (privado)</b><ul>${A.attacks.map(a=>`<li><small>${tm(a.created_at)}</small> ${esc(a.attacker_name)} → ${esc(a.target_name)} (vida: ${a.target_hp_after})</li>`).join('')||'<li class="m">Ninguno</li>'}</ul></div>
+  <div class="card"><b>Historial de administración</b><ul>${A.admin_log.map(l=>`<li><small>${tm(l.created_at)}</small> ${esc(l.admin_name)}: ${esc(l.action)} <small>${esc(JSON.stringify(l.details||''))}</small></li>`).join('')}</ul></div>`;
+  $('av').innerHTML=h
+}
+function startG(){const d=prompt('Fecha del DÍA 1 (AAAA-MM-DD). Vacío = hoy','');if(d===null)return;adm('admin_start_game',d?{p_start_date:d}:{})}
+function finG(){if(confirm('¿Finalizar la partida ahora?'))adm('admin_finish_game')}
+function resG(){if(confirm('¿Reiniciar la partida? Se borran posiciones, registros y ataques (los códigos se mantienen).'))adm('admin_reset_game')}
+async function newCode(){try{const c=await rpc('admin_create_code',{p_name:$('nn').value});await renderAdmin();prompt('Código creado (cópialo y envíaselo al jugador):',c)}catch(e){toast(e.message)}}
+function saveC(){const p={};document.querySelectorAll('[data-k]').forEach(i=>{if(i.value!==i.defaultValue)p[i.dataset.k]=i.value});if(!Object.keys(p).length)return toast('Sin cambios');adm('admin_update_config',{p_patch:p})}
+function setP(id,f,l,cur){const v=prompt(l,cur);if(v===null||v==='')return;const a={p_id:id};a[f]=Number(v);adm('admin_set_player',a)}
+function setPos(id,x,y){const v=prompt('Posición x,y (empieza en 0, como en la base de datos)',(x??0)+','+(y??0));if(!v)return;const[a,b]=v.split(',').map(Number);adm('admin_set_player',{p_id:id,p_x:a,p_y:b})}
+function toggleAlive(id,al){adm('admin_set_player',al?{p_id:id,p_alive:false}:{p_id:id,p_alive:true,p_hp:A.config.initial_hp})}
+function editP(id){const n=prompt('Nuevo nombre (vacío = no cambiar)','');if(n===null)return;const f=prompt('Nueva bandera (emoji, vacío = no cambiar)','');if(f===null)return;adm('admin_update_player',{p_id:id,p_name:n,p_flag:f})}
+function delP(id){if(confirm('¿Borrar este jugador definitivamente?'))adm('admin_delete_player',{p_id:id})}
+init();
+</script></body></html>
