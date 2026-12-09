@@ -129,6 +129,7 @@ function render(){
   ${m.alive?'':'<p class="r">Has sido eliminado.</p>'}`;
   renderBoard();menu();tick()
 }
+const adj=(x,y)=>S.me.alive&&S.me.x!=null&&Math.max(Math.abs(x-S.me.x),Math.abs(y-S.me.y))===1;
 const inR=(x,y)=>S.me.alive&&S.me.x!=null&&Math.abs(x-S.me.x)+Math.abs(y-S.me.y)<=S.me.range;
 function renderBoard(){
   const n=S.game.board_size,m=S.me;PM={};
@@ -137,7 +138,7 @@ function renderBoard(){
   for(let y=0;y<n;y++)for(let x=0;x<n;x++){
     const p=PM[x+','+y],ir=inR(x,y);let c='c';
     if(ir)c+=' rg';if(p&&p.id===m.id)c+=' me';
-    if(ir&&mode==='move'&&!p)c+=' ok';
+    if(mode==='move'&&!p&&adj(x,y))c+=' ok';
     if(ir&&mode==='attack'&&p&&p.id!==m.id)c+=' ok';
     h+=`<div class="${c}" data-x="${x}" data-y="${y}">${p?esc(p.flag):''}</div>`}
   const b=$('board');b.style.gridTemplateColumns=`repeat(${n},1fr)`;b.innerHTML=h
@@ -145,7 +146,7 @@ function renderBoard(){
 $('board').onclick=e=>{const c=e.target.closest('.c');if(c)cell(+c.dataset.x,+c.dataset.y)};
 function cell(x,y){
   const p=PM[x+','+y],g=S.game;
-  if(mode==='move'&&!p&&inR(x,y))return ask({fn:'do_move',a:{p_x:x,p_y:y},txt:`Mover a la casilla (${x+1},${y+1})`,cost:g.cost_move});
+  if(mode==='move'&&!p&&adj(x,y))return ask({fn:'do_move',a:{p_x:x,p_y:y},txt:`Mover a la casilla (${x+1},${y+1})`,cost:g.cost_move});
   if(mode==='attack'&&p&&p.id!==S.me.id&&inR(x,y))return ask({fn:'do_attack',a:{p_target:p.id},txt:'Atacar a '+p.flag+' '+p.name,cost:g.cost_attack});
   if(p)toast(p.flag+' '+p.name)
 }
@@ -161,7 +162,7 @@ function setMode(k){
   else if(mode==='transfer'){
     const o=S.players.filter(x=>x.alive&&x.id!==S.me.id).map(x=>`<option value="${x.id}">${esc(x.flag)} ${esc(x.name)}</option>`).join('');
     p.innerHTML=`<b>Transferir puntos</b><select id="tt">${o}</select><input id="ta" type="number" min="1" value="1"><button onclick="askT()">Continuar</button>`;p.classList.remove('hid')}
-  else if(mode){p.innerHTML=`<b>${mode==='move'?'Mover':'Atacar'}</b>: toca una casilla resaltada del mapa. Coste: ${mode==='move'?g.cost_move:g.cost_attack} PA.`;p.classList.remove('hid')}
+  else if(mode){p.innerHTML=`<b>${mode==='move'?'Mover':'Atacar'}</b>: toca una casilla resaltada del mapa${mode==='move'?' (solo las 8 casillas que te rodean)':''}. Coste: ${mode==='move'?g.cost_move:g.cost_attack} PA.`;p.classList.remove('hid')}
   else p.classList.add('hid');
   renderBoard();menu()
 }
