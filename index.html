@@ -28,6 +28,7 @@ label{display:block;font-size:13px;color:var(--m)}
 code{background:#000;padding:2px 5px;border-radius:4px;user-select:all}
 #toast{position:fixed;left:8px;right:8px;bottom:10px;background:#000;border:1px solid var(--r);padding:10px;border-radius:8px;display:none;z-index:9}
 #toast.ok{border-color:var(--a)}
+#modal{position:fixed;inset:0;background:#000c;display:none;align-items:center;justify-content:center;z-index:8;padding:12px}#modal.on{display:flex}#modal>div{background:var(--p);border:2px solid var(--a);border-radius:10px;padding:16px;max-width:420px;width:100%;max-height:90vh;overflow:auto}
 </style></head><body>
 
 <section id="login" class="scr"><h1>TANK TURN TACTICS</h1>
@@ -48,10 +49,12 @@ code{background:#000;padding:2px 5px;border-radius:4px;user-select:all}
 <div id="board"></div>
 <div id="menu" class="card"></div>
 <div id="pane" class="card hid"></div>
+<div id="vote" class="card hid"></div>
 <div class="card"><b>Registro público</b><ul id="log"></ul></div>
 </div>
 <div id="av" class="hid"></div>
 </section>
+<div id="modal"></div>
 <div id="toast"></div>
 
 <script>
@@ -60,7 +63,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tm=d=>new Date(d).toLocaleString('es',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
 const FLAGS='🇪🇸 🇫🇷 🇩🇪 🇮🇹 🇵🇹 🇬🇧 🇺🇸 🇲🇽 🇦🇷 🇧🇷 🇨🇴 🇨🇱 🇵🇪 🇻🇪 🇺🇾 🇨🇺 🇯🇵 🇨🇳 🇰🇷 🇷🇺 🇺🇦 🇵🇱 🇳🇱 🇧🇪 🇨🇭 🇦🇹 🇸🇪 🇳🇴 🇫🇮 🇩🇰 🇬🇷 🇹🇷 🇪🇬 🇲🇦 🇿🇦 🇳🇬 🇮🇳 🇦🇺 🇨🇦 🇮🇪 🇨🇿 🇭🇺 🇷🇴 🇧🇬 🇭🇷 🇷🇸 🇮🇱 🇸🇦 🇮🇷 🇵🇾 🇧🇴 🇪🇨 🇩🇴 🇨🇷'.split(' ');
-let S=null,PM={},mode=null,PEND=null,T0=0,pf=null,sub=false,A=null;
+let S=null,PM={},mode=null,PEND=null,T0=0,pf=null,sub=false,A=null,V=null;
 
 function toast(m,ok){const t=$('toast');t.textContent=m;t.className=ok?'ok':'';t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',3500)}
 async function rpc(fn,a){const{data,error}=await sb.rpc(fn,a||{});if(error)throw new Error(error.message);return data}
@@ -84,12 +87,12 @@ async function logout(){await sb.auth.signOut();location.reload()}
 async function load(){
   S=await rpc('get_state');T0=Date.now();
   if(!S.me.name){renderProfile();show('profile');return}
-  show('game');render();loadEvents();
+  await loadVote();show('game');render();loadEvents();
   if(!sub){sub=true;
     sb.channel('ev').on('postgres_changes',{event:'INSERT',schema:'public',table:'events'},()=>refresh()).subscribe();
     setInterval(refresh,10000);setInterval(tick,1000)}
 }
-async function refresh(){try{S=await rpc('get_state');T0=Date.now();if(S.me.name){render();loadEvents()}}catch(e){}}
+async function refresh(){try{S=await rpc('get_state');T0=Date.now();if(S.me.name){await loadVote();render();loadEvents()}}catch(e){}}
 
 function renderProfile(){
   const taken=S.players.map(p=>p.flag);pf=null;
@@ -111,6 +114,7 @@ function reason(){
 }
 const fmt=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/3600)+':'+String(Math.floor(s%3600/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
 function tick(){
+  if(V&&$('vcd')&&V.seconds_to_close!=null)$('vcd').textContent=fmt(V.seconds_to_close-(Date.now()-T0)/1000);
   if(!S||!$('cd'))return;
   const g=S.game,t=g.window_open?g.seconds_to_close:g.seconds_to_open;
   if(t==null){$('cd').textContent='—';return}
@@ -127,7 +131,7 @@ function render(){
   <div class="m">${lab} <b id="cd"></b> · ${g.window_start} (${g.window_minutes} min, ${esc(g.timezone)})</div>
   <div class="g3"><div>PUNTOS DE ACCIÓN<br><b>${m.ap}</b></div><div>VIDA<br><b>${m.hp}</b></div><div>RANGO<br><b>${m.range}</b></div></div>
   ${m.alive?'':'<p class="r">Has sido eliminado.</p>'}`;
-  renderBoard();menu();tick()
+  renderBoard();menu();renderVote();tick()
 }
 const adj=(x,y)=>S.me.alive&&S.me.x!=null&&Math.max(Math.abs(x-S.me.x),Math.abs(y-S.me.y))===1;
 const inR=(x,y)=>S.me.alive&&S.me.x!=null&&Math.abs(x-S.me.x)+Math.abs(y-S.me.y)<=S.me.range;
@@ -196,8 +200,9 @@ function setView(v){
 async function adm(fn,a){try{await rpc(fn,a);toast('Hecho',1);await renderAdmin();refresh()}catch(e){toast(e.message)}}
 async function renderAdmin(){
   try{A=await rpc('admin_get_all')}catch(e){return toast(e.message)}
+  let VA=null;try{VA=await rpc('admin_get_votes')}catch(e){}
   const c=A.config;
-  const F=[['window_start','Hora de apertura (HH:MM)'],['window_minutes','Duración de la ventana (min)'],['timezone','Zona horaria'],['total_days','Días totales'],['board_size','Tamaño del tablero'],['max_players','Máx. jugadores'],['initial_hp','Vida inicial'],['initial_ap','PA iniciales'],['daily_ap','PA diarios'],['initial_range','Radio inicial'],['expand_step','Radio ganado al expandir'],['cost_move','Coste mover'],['cost_attack','Coste atacar'],['cost_expand','Coste expandir'],['cost_transfer','Coste transferir']];
+  const F=[['window_start','Hora de apertura (HH:MM)'],['window_minutes','Duración de la ventana (min)'],['timezone','Zona horaria'],['total_days','Días totales'],['board_size','Tamaño del tablero'],['max_players','Máx. jugadores'],['initial_hp','Vida inicial'],['initial_ap','PA iniciales'],['daily_ap','PA diarios'],['initial_range','Radio inicial'],['expand_step','Radio ganado al expandir'],['cost_move','Coste mover'],['cost_attack','Coste atacar'],['cost_expand','Coste expandir'],['cost_transfer','Coste transferir'],['vote_min','Votos mínimos para recompensa'],['vote_reward','PA por votación'],['vote_minutes','Duración votación (min; vacío = igual que la ventana)']];
   let h=`<div class="card"><b>Partida</b><br>Estado: <b>${c.status}</b> · Día ${A.day} · Ventana ${A.window_open?'ABIERTA':'cerrada'}<br>
   <button onclick="startG()">Iniciar</button><button onclick="finG()">Finalizar</button><button onclick="resG()">Reiniciar</button><button onclick="renderAdmin()">↻</button></div>
   <div class="card"><b>Nuevo código de jugador</b><input id="nn" placeholder="Nombre (opcional)"><button onclick="newCode()">Generar código</button></div>
@@ -209,9 +214,42 @@ async function renderAdmin(){
     Vida ${p.hp} · PA ${p.ap} · Pos ${p.x==null?'-':(p.x+1)+','+(p.y+1)} · Radio ${p.range_radius}<br>${p.alive?'Vivo':'<span class="r">Eliminado</span>'} · ${p.active?'Activo':'Desactivado'}<br>
     <button onclick="setP('${id}','p_ap','Nuevos PA',${p.ap})">PA</button><button onclick="setP('${id}','p_hp','Nueva vida',${p.hp})">Vida</button><button onclick="setPos('${id}',${p.x},${p.y})">Pos</button><button onclick="setP('${id}','p_range','Nuevo radio',${p.range_radius})">Rango</button>
     <button onclick="toggleAlive('${id}',${p.alive})">${p.alive?'Eliminar':'Revivir'}</button><button onclick="editP('${id}')">Nombre/Bandera</button><button onclick="adm('admin_update_player',{p_id:'${id}',p_active:${!p.active}})">${p.active?'Desactivar':'Activar'}</button>${p.is_admin?'':`<button onclick="delP('${id}')">Borrar</button>`}</div>`});
+  h+=voteHtml(VA);
   h+=`<div class="card"><b>Ataques (privado)</b><ul>${A.attacks.map(a=>`<li><small>${tm(a.created_at)}</small> ${esc(a.attacker_name)} → ${esc(a.target_name)} (vida: ${a.target_hp_after})</li>`).join('')||'<li class="m">Ninguno</li>'}</ul></div>
   <div class="card"><b>Historial de administración</b><ul>${A.admin_log.map(l=>`<li><small>${tm(l.created_at)}</small> ${esc(l.admin_name)}: ${esc(l.action)} <small>${esc(JSON.stringify(l.details||''))}</small></li>`).join('')}</ul></div>`;
   $('av').innerHTML=h
+}
+/* ===== VOTACIÓN DE ELIMINADOS ===== */
+async function loadVote(){V=null;if(!S||S.me.alive)return;try{V=await rpc('get_vote_state')}catch(e){}}
+function renderVote(){
+  const el=$('vote');
+  if(!V||!V.is_judge){el.classList.add('hid');return}
+  el.classList.remove('hid');
+  let h='<b>⚖ Jueces</b><br>';
+  if(V.open&&!V.voted)h+='Votación abierta (cierra en <b id="vcd"></b>). <button onclick="openVote()">Votar</button>';
+  else if(V.open)h+='Tu voto de hoy está emitido y es definitivo. El resultado se conocerá al cerrar la votación.';
+  else h+='Los jueces votan cada día durante la ventana de actividad. Un jugador necesita al menos '+V.min+' votos para ganar +'+V.reward+' PA.';
+  el.innerHTML=h;
+  if(V.open&&!V.voted){let k='vp'+V.day,s=null;try{s=localStorage.getItem(k)}catch(e){}if(!s){try{localStorage.setItem(k,'1')}catch(e){}openVote()}}
+}
+function openVote(){
+  const o=S.players.filter(p=>p.alive).map(p=>`<label style="font-size:17px;color:var(--t);padding:6px 0"><input type="radio" name="vt" value="${p.id}" style="width:auto"> ${esc(p.flag)} ${esc(p.name)}</label>`).join('');
+  $('modal').innerHTML=`<div><h2>Jueces a votar</h2><p class="m">Elige a un jugador vivo. El voto es secreto y definitivo.</p>${o}<button onclick="castVote()">Votar</button><button onclick="closeModal()">Cerrar</button></div>`;
+  $('modal').classList.add('on')
+}
+const closeModal=()=>$('modal').classList.remove('on');
+async function castVote(){
+  const r=document.querySelector('input[name=vt]:checked');if(!r)return toast('Elige un jugador');
+  if(!confirm('¿Confirmas tu voto? No se podrá cambiar.'))return;
+  try{await rpc('cast_vote',{p_target:r.value});toast('Voto emitido',1);closeModal()}catch(e){toast(e.message)}
+  refresh()
+}
+function voteHtml(v){
+  let h='<div class="card"><b>Votaciones</b>';
+  if(!v)return h+'<br><span class="m">Sin datos (¿has ejecutado el SQL de votaciones?)</span></div>';
+  h+=`<br>Estado de hoy: <b>${esc(v.status)}</b><br><b>Votos en curso (sin cerrar)</b><ul>${v.live.map(x=>`<li>${esc(x.voter)} → ${esc(x.target)}</li>`).join('')||'<li class="m">Ninguno</li>'}</ul>`;
+  h+=v.days.map(d=>`<div class="card"><b>Día ${d.day}</b> · ${d.total_votes} votos<br>Resultados: ${d.results.map(r=>`${esc(r.player)}: ${r.votes}${r.rewarded?' ✔ +PA':''}`).join(' · ')||'—'}<br>Votos: ${d.votes.map(x=>`${esc(x.voter)}→${esc(x.target)}`).join(', ')||'—'}<br>No votaron: ${(d.non_voters||[]).map(esc).join(', ')||'—'}</div>`).join('');
+  return h+'</div>'
 }
 function startG(){const d=prompt('Fecha del DÍA 1 (AAAA-MM-DD). Vacío = hoy','');if(d===null)return;adm('admin_start_game',d?{p_start_date:d}:{})}
 function finG(){if(confirm('¿Finalizar la partida ahora?'))adm('admin_finish_game')}
