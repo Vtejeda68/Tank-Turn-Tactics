@@ -89,7 +89,7 @@ async function load(){
     sb.channel('ev').on('postgres_changes',{event:'INSERT',schema:'public',table:'events'},()=>refresh()).subscribe();
     setInterval(refresh,10000);setInterval(tick,1000)}
 }
-async function refresh(){try{S=await rpc('get_state');T0=Date.now();if(S.me.name){render();loadEvents();if(!$('av').classList.contains('hid'))renderAdmin()}}catch(e){}}
+async function refresh(){try{S=await rpc('get_state');T0=Date.now();if(S.me.name){render();loadEvents()}}catch(e){}}
 
 function renderProfile(){
   const taken=S.players.map(p=>p.flag);pf=null;
