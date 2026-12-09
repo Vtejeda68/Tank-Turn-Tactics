@@ -227,8 +227,8 @@ function renderVote(){
   el.classList.remove('hid');
   let h='<b>⚖ Jueces</b><br>';
   if(V.open&&!V.voted)h+='Votación abierta (cierra en <b id="vcd"></b>). <button onclick="openVote()">Votar</button>';
-  else if(V.open)h+='Tu voto de hoy está emitido y es definitivo. El resultado se conocerá al cerrar la votación.';
-  else h+='Los jueces votan cada día durante la ventana de actividad. Un jugador necesita al menos '+V.min+' votos para ganar +'+V.reward+' PA.';
+  else if(V.open)h+='Tu voto de hoy está emitido y es definitivo. Un jugador recibe su punto en cuanto alcanza '+V.min+' votos.';
+  else h+='Los jueces votan cada día durante la ventana de actividad. Un jugador recibe +'+V.reward+' PA al instante cuando alcanza '+V.min+' votos.';
   el.innerHTML=h;
   if(V.open&&!V.voted){let k='vp'+V.day,s=null;try{s=localStorage.getItem(k)}catch(e){}if(!s){try{localStorage.setItem(k,'1')}catch(e){}openVote()}}
 }
