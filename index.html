@@ -168,8 +168,8 @@ function setMode(k){
   const g=S.game,p=$('pane');
   if(mode==='expand'){ask({fn:'do_expand',a:{},txt:'Expandir tu rango +'+g.expand_step,cost:g.cost_expand});mode=null}
   else if(mode==='transfer'){
-    const o=S.players.filter(x=>x.alive&&x.id!==S.me.id).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
-    p.innerHTML=`<b>Transferir puntos</b><select id="tt">${o}</select><input id="ta" type="number" min="1" value="1"><button onclick="askT()">Continuar</button>`;p.classList.remove('hid')}
+    const o=S.players.filter(x=>x.alive&&x.id!==S.me.id&&inR(x.x,x.y)).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');
+    p.innerHTML=o?`<b>Transferir puntos</b> (solo a jugadores dentro de tu rango)<select id="tt">${o}</select><input id="ta" type="number" min="1" value="1"><button onclick="askT()">Continuar</button>`:'<b>Transferir puntos</b><br>No hay ningún jugador dentro de tu rango.';p.classList.remove('hid')}
   else if(mode){p.innerHTML=`<b>${mode==='move'?'Mover':'Atacar'}</b>: toca una casilla resaltada del mapa${mode==='move'?' (solo las 8 casillas que te rodean)':''}. Coste: ${mode==='move'?g.cost_move:g.cost_attack} PA.`;p.classList.remove('hid')}
   else p.classList.add('hid');
   renderBoard();menu()
