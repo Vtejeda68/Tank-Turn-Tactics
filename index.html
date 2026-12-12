@@ -361,7 +361,7 @@ function rpDraw(ts){
     const T=r.k==='vote'?B:r.k==='reward'?A:null;
     if(T&&T.alive){g.strokeStyle=r.k==='vote'?'#e0c040':'#9bbf3f';g.lineWidth=4;g.strokeRect(T.x*cs+2,Y+T.y*cs+2,cs-4,cs-4)}
   }
-  g.fillStyle='#d8e2c8';g.textAlign='center';g.font='bold 17px system-ui';g.fillText(RP.cap,300,Y+W+32);
+  g.fillStyle='#d8e2c8';g.textAlign='center';let fz=17;g.font='bold 17px system-ui';while(g.measureText(RP.cap).width>580&&fz>9){fz--;g.font='bold '+fz+'px system-ui'}g.fillText(RP.cap,300,Y+W+32);
   g.fillStyle='#8a9a7a';g.font='bold 13px system-ui';g.textAlign='left';g.fillText('ATAQUES RECIENTES',14,716);
   g.font='15px system-ui';g.fillStyle='#d0533f';RP.log.forEach((t,i)=>g.fillText(t,14,737+i*20))
 }
