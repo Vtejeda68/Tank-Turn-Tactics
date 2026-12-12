@@ -114,14 +114,14 @@ function reason(){
   if(g.status==='finished')return'Partida finalizada.';
   if(!S.me.alive)return'Estás eliminado.';
   if(g.day<2)return'Día 1: fase de observación. Nadie puede actuar hoy.';
-  if(!g.window_open)return'Fuera del horario de actividad.';
+  if(!g.window_open)return'Las acciones empiezan cuando se reparte el primer punto (día 2).';
   return''
 }
 const fmt=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/3600)+':'+String(Math.floor(s%3600/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
 function tick(){
   if(V&&$('vcd')&&V.seconds_to_close!=null)$('vcd').textContent=fmt(V.seconds_to_close-(Date.now()-T0)/1000);
   if(!S||!$('cd'))return;
-  const g=S.game,t=g.window_open?g.seconds_to_close:g.seconds_to_open;
+  const g=S.game,t=g.seconds_to_open;
   if(t==null){$('cd').textContent='—';return}
   const r=t-(Date.now()-T0)/1000;$('cd').textContent=fmt(r);
   if(r<=-1&&Date.now()-T0>5000)refresh()
@@ -130,10 +130,10 @@ function render(){
   const g=S.game,m=S.me;
   $('who').innerHTML=fl(m.flag)+' '+esc(m.name);
   $('admb').classList.toggle('hid',!m.is_admin);
-  const st=g.status==='setup'?'Sin comenzar':g.status==='finished'?'FINALIZADA':g.window_open?'<span style="color:var(--a)">VENTANA ABIERTA</span>':g.day<2?'Observación':'Fuera de horario';
-  const lab=g.status!=='active'?'':g.window_open?'Cierra en':'Próxima ventana en';
+  const st=g.status==='setup'?'Sin comenzar':g.status==='finished'?'FINALIZADA':g.window_open?'<span style="color:var(--a)">EN JUEGO</span>':g.day<2?'Observación':'Pendiente de empezar';
+  const lab=g.status!=='active'?'':'Próximo punto en';
   $('stat').innerHTML=`<div><b>Día ${g.day>0?Math.min(g.day,g.total_days):'-'}/${g.total_days}</b> · ${st}</div>
-  <div class="m">${lab} <b id="cd"></b> · ${g.window_start} (${g.window_minutes} min, ${esc(g.timezone)})</div>
+  <div class="m">${lab} <b id="cd"></b> · Punto diario a las ${g.window_start} (${esc(g.timezone)})</div>
   <div class="g3"><div>PUNTOS DE ACCIÓN<br><b>${m.ap}</b></div><div>VIDA<br><b>${m.hp}</b></div><div>RANGO<br><b>${m.range}</b></div></div>
   ${m.alive?'':'<p class="r">Has sido eliminado.</p>'}`;
   renderBoard();menu();renderVote();tick()
@@ -207,8 +207,8 @@ async function renderAdmin(){
   try{A=await rpc('admin_get_all')}catch(e){return toast(e.message)}
   let VA=null;try{VA=await rpc('admin_get_votes')}catch(e){}
   const c=A.config;
-  const F=[['window_start','Hora de apertura (HH:MM)'],['window_minutes','Duración de la ventana (min)'],['timezone','Zona horaria'],['total_days','Días totales'],['board_size','Tamaño del tablero'],['max_players','Máx. jugadores'],['initial_hp','Vida inicial'],['initial_ap','PA iniciales'],['daily_ap','PA diarios'],['initial_range','Radio inicial'],['expand_step','Radio ganado al expandir'],['cost_move','Coste mover'],['cost_attack','Coste atacar'],['cost_expand','Coste expandir'],['cost_transfer','Coste transferir'],['vote_min','Votos mínimos para recompensa'],['vote_reward','PA por votación'],['vote_minutes','Duración votación (min; vacío = igual que la ventana)']];
-  let h=`<div class="card"><b>Partida</b><br>Estado: <b>${c.status}</b> · Día ${A.day} · Ventana ${A.window_open?'ABIERTA':'cerrada'}<br>
+  const F=[['window_start','Hora del punto diario (HH:MM)'],['timezone','Zona horaria'],['total_days','Días totales'],['board_size','Tamaño del tablero'],['max_players','Máx. jugadores'],['initial_hp','Vida inicial'],['initial_ap','PA iniciales'],['daily_ap','PA diarios'],['initial_range','Radio inicial'],['expand_step','Radio ganado al expandir'],['cost_move','Coste mover'],['cost_attack','Coste atacar'],['cost_expand','Coste expandir'],['cost_transfer','Coste transferir'],['vote_min','Votos mínimos para recompensa'],['vote_reward','PA por votación'],['vote_minutes','Duración de la votación en minutos (vacío = todo el día)']];
+  let h=`<div class="card"><b>Partida</b><br>Estado: <b>${c.status}</b> · Día ${A.day} · Acciones ${A.window_open?'permitidas':'bloqueadas'}<br>
   <button onclick="startG()">Iniciar</button><button onclick="finG()">Finalizar</button><button onclick="resG()">Reiniciar</button><button onclick="renderAdmin()">↻</button></div>
   <div class="card"><b>Repetición de la partida</b><br>Reproduce toda la partida y grábala en vídeo.<br><button onclick="openReplay()">▶ Ver repetición</button></div>
   <div class="card"><b>Nuevo código de jugador</b><input id="nn" placeholder="Nombre (opcional)"><button onclick="newCode()">Generar código</button></div>
@@ -234,7 +234,7 @@ function renderVote(){
   let h='<b>⚖ Jueces</b><br>';
   if(V.open&&!V.voted)h+='Votación abierta (cierra en <b id="vcd"></b>). <button onclick="openVote()">Votar</button>';
   else if(V.open)h+='Tu voto de hoy está emitido y es definitivo. Un jugador recibe su punto en cuanto alcanza '+V.min+' votos.';
-  else h+='Los jueces votan cada día durante la ventana de actividad. Un jugador recibe +'+V.reward+' PA al instante cuando alcanza '+V.min+' votos.';
+  else h+='Los jueces votan una vez al día, desde la hora del punto diario. Un jugador recibe +'+V.reward+' PA al instante cuando alcanza '+V.min+' votos.';
   el.innerHTML=h;
   if(V.open&&!V.voted){let k='vp'+V.day,s=null;try{s=localStorage.getItem(k)}catch(e){}if(!s){try{localStorage.setItem(k,'1')}catch(e){}openVote()}}
 }
@@ -294,7 +294,7 @@ function rpCap(r){
 function rpStart(r,ts){
   let dur=DUR[r.k]||500;
   if(r.d!=null&&r.d!==RP.day){RP.day=r.d;dur+=900}
-  if(r.k==='spawn')RP.pos[r.p]={x:r.x,y:r.y,f:r.pf,n:r.pn,alive:true};
+  if(r.k==='spawn')RP.pos[r.p]={x:r.x,y:r.y,f:r.pf,n:r.pn,alive:true,r:(r.e&&r.e.radius)||0};
   if(r.k==='move'&&!RP.pos[r.p])RP.pos[r.p]={x:r.ox,y:r.oy,f:r.pf,n:r.pn,alive:true};
   if(r.k==='range'&&RP.pos[r.p]&&r.e)RP.pos[r.p].r=r.e.radius;
   RP.cur={r,t:ts,dur};RP.cap=rpCap(r)
@@ -335,9 +335,10 @@ function rpDraw(ts){
   for(const id in P){
     const p=P[id];if(!p.alive)continue;let x=p.x,y=p.y;
     if(r&&r.k==='move'&&r.p===id){x=r.ox+(r.x-r.ox)*pr;y=r.oy+(r.y-r.oy)*pr}
-    const R=p.r||R0,cx=Math.round(x),cy=Math.round(y);g.globalAlpha=.2;g.fillStyle=rcol(id);
+    const R=p.r||R0,cx=Math.round(x),cy=Math.round(y);g.globalAlpha=.28;g.fillStyle=rcol(id);
     for(let dx=-R;dx<=R;dx++)for(let dy=-R;dy<=R;dy++){const gx=cx+dx,gy=cy+dy;if(Math.abs(dx)+Math.abs(dy)<=R&&gx>=0&&gy>=0&&gx<n&&gy<n)g.fillRect(gx*cs,Y+gy*cs,cs,cs)}
-    g.globalAlpha=1}
+    g.globalAlpha=.9;g.strokeStyle=rcol(id);g.lineWidth=2;g.save();g.beginPath();g.rect(0,Y,W,W);g.clip();
+    const q0=ct(cx,cy),hh=(R+.5)*cs;g.beginPath();g.moveTo(q0[0],q0[1]-hh);g.lineTo(q0[0]+hh,q0[1]);g.lineTo(q0[0],q0[1]+hh);g.lineTo(q0[0]-hh,q0[1]);g.closePath();g.stroke();g.restore();g.globalAlpha=1}
   for(const id in P){
     const p=P[id];if(!p.alive)continue;let x=p.x,y=p.y;
     if(r&&r.k==='move'&&r.p===id){x=r.ox+(r.x-r.ox)*pr;y=r.oy+(r.y-r.oy)*pr}
